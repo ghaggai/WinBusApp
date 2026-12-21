@@ -74,4 +74,121 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_movements_ref ON stock_movements(ref_type, ref_id);
     `,
   },
+  {
+    version: 2,
+    name: 'customers and suppliers',
+    sql: `
+      CREATE TABLE customers (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT NOT NULL,
+        phone        TEXT,
+        email        TEXT,
+        address      TEXT,
+        notes        TEXT,
+        birthday     TEXT,                -- 'MM-DD' (year not needed)
+        credit_limit INTEGER NOT NULL DEFAULT 0, -- 0 = no limit set
+        active       INTEGER NOT NULL DEFAULT 1,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL
+      );
+      CREATE INDEX idx_customers_name ON customers(name COLLATE NOCASE);
+      CREATE INDEX idx_customers_phone ON customers(phone);
+
+      CREATE TABLE suppliers (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        name           TEXT NOT NULL,
+        contact_person TEXT,
+        phone          TEXT,
+        email          TEXT,
+        address        TEXT,
+        notes          TEXT,
+        active         INTEGER NOT NULL DEFAULT 1,
+        created_at     TEXT NOT NULL,
+        updated_at     TEXT NOT NULL
+      );
+      CREATE INDEX idx_suppliers_name ON suppliers(name COLLATE NOCASE);
+    `,
+  },
+  {
+    version: 3,
+    name: 'sales, payments and returns',
+    sql: `
+      CREATE TABLE sales (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        receipt_no     TEXT NOT NULL UNIQUE,
+        customer_id    INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+        subtotal       INTEGER NOT NULL,          -- sum of line totals
+        discount       INTEGER NOT NULL DEFAULT 0, -- sale-level discount
+        tax            INTEGER NOT NULL DEFAULT 0, -- VAT included in total (informational)
+        total          INTEGER NOT NULL,          -- subtotal - discount
+        amount_paid    INTEGER NOT NULL DEFAULT 0, -- net of refunds
+        returned_total INTEGER NOT NULL DEFAULT 0, -- value of goods returned
+        status         TEXT NOT NULL DEFAULT 'completed', -- completed | voided
+        void_reason    TEXT,
+        voided_at      TEXT,
+        notes          TEXT,
+        due_date       TEXT,                      -- when a credit balance is expected
+        created_by     INTEGER,
+        created_at     TEXT NOT NULL
+      );
+      CREATE INDEX idx_sales_created ON sales(created_at);
+      CREATE INDEX idx_sales_customer ON sales(customer_id);
+      CREATE INDEX idx_sales_status ON sales(status);
+
+      CREATE TABLE sale_items (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id       INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+        variant_id    INTEGER NOT NULL REFERENCES variants(id),
+        product_name  TEXT NOT NULL,   -- snapshots, so receipts survive later renames
+        variant_name  TEXT NOT NULL DEFAULT '',
+        qty           INTEGER NOT NULL,
+        unit_price    INTEGER NOT NULL,
+        unit_cost     INTEGER NOT NULL,
+        discount      INTEGER NOT NULL DEFAULT 0, -- total off this line
+        line_total    INTEGER NOT NULL,           -- qty * unit_price - discount
+        returned_qty  INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_sale_items_sale ON sale_items(sale_id);
+      CREATE INDEX idx_sale_items_variant ON sale_items(variant_id);
+
+      -- Money in (positive) and money out (negative: refunds).
+      CREATE TABLE payments (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id     INTEGER REFERENCES sales(id) ON DELETE CASCADE,
+        customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+        kind        TEXT NOT NULL,  -- sale_payment | debt_payment | refund | void_refund
+        method      TEXT NOT NULL,  -- cash | mpesa | card | bank | other
+        amount      INTEGER NOT NULL,
+        reference   TEXT,           -- e.g. M-Pesa transaction code
+        note        TEXT,
+        created_by  INTEGER,
+        created_at  TEXT NOT NULL
+      );
+      CREATE INDEX idx_payments_sale ON payments(sale_id);
+      CREATE INDEX idx_payments_customer ON payments(customer_id);
+      CREATE INDEX idx_payments_created ON payments(created_at);
+
+      CREATE TABLE sale_returns (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id    INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+        total      INTEGER NOT NULL,   -- value of goods returned
+        refunded   INTEGER NOT NULL DEFAULT 0, -- money actually paid back
+        reason     TEXT,
+        created_by INTEGER,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_returns_sale ON sale_returns(sale_id);
+      CREATE INDEX idx_returns_created ON sale_returns(created_at);
+
+      CREATE TABLE sale_return_items (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        return_id    INTEGER NOT NULL REFERENCES sale_returns(id) ON DELETE CASCADE,
+        sale_item_id INTEGER NOT NULL REFERENCES sale_items(id),
+        variant_id   INTEGER NOT NULL REFERENCES variants(id),
+        qty          INTEGER NOT NULL,
+        amount       INTEGER NOT NULL,
+        restocked    INTEGER NOT NULL DEFAULT 1
+      );
+    `,
+  },
 ];
