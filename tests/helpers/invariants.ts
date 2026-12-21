@@ -49,4 +49,16 @@ export async function assertInvariants(db: Db): Promise<void> {
   for (const r of rets) {
     if (r.returned_total !== r.r) throw new Error(`Sale ${r.id}: returned_total ${r.returned_total} != returns ${r.r}`);
   }
+
+  // 5. Purchases: amount_paid equals supplier payments; voided purchases net to zero.
+  const purchases = await db.all<{ id: number; amount_paid: number; paid: number; status: string; total: number }>(
+    `SELECT p.id, p.amount_paid, p.status, p.total,
+            COALESCE((SELECT SUM(amount) FROM supplier_payments x WHERE x.purchase_id = p.id), 0) AS paid
+       FROM purchases p`,
+  );
+  for (const p of purchases) {
+    if (p.status === 'received' && p.amount_paid !== p.paid) throw new Error(`Purchase ${p.id}: amount_paid ${p.amount_paid} != payments ${p.paid}`);
+    if (p.status === 'voided' && p.paid !== 0) throw new Error(`Voided purchase ${p.id} still has net payments ${p.paid}`);
+    if (p.status === 'received' && p.amount_paid > p.total) throw new Error(`Purchase ${p.id} is overpaid`);
+  }
 }

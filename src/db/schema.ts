@@ -191,4 +191,123 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    version: 4,
+    name: 'purchases and supplier payments',
+    sql: `
+      CREATE TABLE purchases (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        supplier_id   INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+        ref_no        TEXT,                       -- supplier's invoice / delivery note number
+        purchase_date TEXT NOT NULL,              -- 'YYYY-MM-DD' goods arrived
+        total         INTEGER NOT NULL,
+        amount_paid   INTEGER NOT NULL DEFAULT 0, -- net of supplier refunds
+        status        TEXT NOT NULL DEFAULT 'received', -- received | voided
+        void_reason   TEXT,
+        notes         TEXT,
+        due_date      TEXT,
+        created_by    INTEGER,
+        created_at    TEXT NOT NULL
+      );
+      CREATE INDEX idx_purchases_supplier ON purchases(supplier_id);
+      CREATE INDEX idx_purchases_date ON purchases(purchase_date);
+
+      CREATE TABLE purchase_items (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+        variant_id  INTEGER NOT NULL REFERENCES variants(id),
+        item_name   TEXT NOT NULL,
+        qty         INTEGER NOT NULL,
+        unit_cost   INTEGER NOT NULL,
+        line_total  INTEGER NOT NULL
+      );
+      CREATE INDEX idx_purchase_items_purchase ON purchase_items(purchase_id);
+      CREATE INDEX idx_purchase_items_variant ON purchase_items(variant_id);
+
+      -- Money paid to suppliers (positive) or refunded by them (negative).
+      CREATE TABLE supplier_payments (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+        supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+        kind        TEXT NOT NULL DEFAULT 'payment', -- payment | void_refund
+        method      TEXT NOT NULL,
+        amount      INTEGER NOT NULL,
+        reference   TEXT,
+        note        TEXT,
+        created_by  INTEGER,
+        created_at  TEXT NOT NULL
+      );
+      CREATE INDEX idx_supplier_payments_purchase ON supplier_payments(purchase_id);
+      CREATE INDEX idx_supplier_payments_created ON supplier_payments(created_at);
+    `,
+  },
+  {
+    version: 5,
+    name: 'expenses and cash-up',
+    sql: `
+      CREATE TABLE expense_categories (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        name           TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        affects_profit INTEGER NOT NULL DEFAULT 1, -- 0 for owner drawings etc.
+        created_at     TEXT NOT NULL
+      );
+      INSERT INTO expense_categories (name, affects_profit, created_at) VALUES
+        ('Rent', 1, '2026-01-01T00:00:00'),
+        ('Transport', 1, '2026-01-01T00:00:00'),
+        ('Salaries', 1, '2026-01-01T00:00:00'),
+        ('Electricity and water', 1, '2026-01-01T00:00:00'),
+        ('Airtime and internet', 1, '2026-01-01T00:00:00'),
+        ('Marketing', 1, '2026-01-01T00:00:00'),
+        ('Packaging', 1, '2026-01-01T00:00:00'),
+        ('Licences and fees', 1, '2026-01-01T00:00:00'),
+        ('Repairs', 1, '2026-01-01T00:00:00'),
+        ('Other', 1, '2026-01-01T00:00:00'),
+        ('Owner drawings', 0, '2026-01-01T00:00:00');
+
+      CREATE TABLE expenses (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        category_id  INTEGER REFERENCES expense_categories(id) ON DELETE SET NULL,
+        description  TEXT,
+        amount       INTEGER NOT NULL,
+        method       TEXT NOT NULL,
+        expense_date TEXT NOT NULL,   -- 'YYYY-MM-DD'
+        reference    TEXT,
+        status       TEXT NOT NULL DEFAULT 'active', -- active | voided
+        void_reason  TEXT,
+        created_by   INTEGER,
+        created_at   TEXT NOT NULL
+      );
+      CREATE INDEX idx_expenses_date ON expenses(expense_date);
+      CREATE INDEX idx_expenses_category ON expenses(category_id);
+
+      -- End-of-day count of the cash drawer.
+      CREATE TABLE cash_sessions (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_date  TEXT NOT NULL UNIQUE,  -- 'YYYY-MM-DD'
+        opening_float INTEGER NOT NULL,
+        expected_cash INTEGER NOT NULL,
+        counted_cash  INTEGER NOT NULL,
+        difference    INTEGER NOT NULL,      -- counted - expected
+        notes         TEXT,
+        closed_by     INTEGER,
+        created_at    TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 6,
+    name: 'users',
+    sql: `
+      CREATE TABLE users (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        role       TEXT NOT NULL,            -- owner | manager | cashier
+        pin_salt   TEXT NOT NULL,
+        pin_hash   TEXT NOT NULL,
+        active     INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
