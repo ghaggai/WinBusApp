@@ -188,6 +188,8 @@ export async function deleteCustomer(db: Db, id: number): Promise<'deleted' | 'a
   return db.transaction(async () => {
     const c = await db.first('SELECT id FROM customers WHERE id = ?', [id]);
     if (!c) throw new NotFoundError('Customer');
+    const open = await db.first<{ n: number }>("SELECT COUNT(*) AS n FROM orders WHERE customer_id = ? AND status IN ('open', 'ready')", [id]);
+    if ((open?.n ?? 0) > 0) throw new ValidationError('This customer has an open order. Finish or cancel it first.');
     const used = await db.first<{ n: number }>('SELECT COUNT(*) AS n FROM sales WHERE customer_id = ?', [id]);
     if ((used?.n ?? 0) > 0) {
       const bal = await getCustomer(db, id);

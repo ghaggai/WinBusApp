@@ -49,6 +49,7 @@ export function receiptText(sale: SaleDetail, p: BusinessProfile, width = 32): s
     if (p.paymentInstructions) out.push(p.paymentInstructions);
   }
   if (p.receiptFooter) out.push(line, p.receiptFooter);
+  if (p.storeLink) out.push(p.storeLink);
   return out.join('\n');
 }
 

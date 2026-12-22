@@ -310,4 +310,44 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    version: 7,
+    name: 'orders, deposits, discount codes and loyalty',
+    sql: `
+      CREATE TABLE orders (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_no      TEXT NOT NULL UNIQUE,
+        customer_id   INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+        description   TEXT NOT NULL,
+        variant_id    INTEGER,               -- set when pre-ordering a catalogue item
+        qty           INTEGER NOT NULL DEFAULT 1,
+        total         INTEGER NOT NULL,      -- agreed price for the whole order
+        cost          INTEGER NOT NULL DEFAULT 0, -- expected cost of a custom item (total)
+        due_date      TEXT,
+        status        TEXT NOT NULL DEFAULT 'open', -- open | ready | completed | cancelled
+        sale_id       INTEGER,
+        kept_deposit  INTEGER NOT NULL DEFAULT 0,   -- deposit kept on cancellation
+        cancelled_at  TEXT,
+        notes         TEXT,
+        created_by    INTEGER,
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL
+      );
+      CREATE INDEX idx_orders_status ON orders(status);
+
+      CREATE TABLE discount_codes (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        code       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        kind       TEXT NOT NULL,            -- percent | amount
+        value      INTEGER NOT NULL,         -- whole percent, or minor units
+        expires_on TEXT,
+        active     INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      ALTER TABLE payments ADD COLUMN order_id INTEGER;
+      ALTER TABLE sales ADD COLUMN discount_code TEXT;
+      ALTER TABLE sales ADD COLUMN points_redeemed INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];

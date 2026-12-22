@@ -58,6 +58,7 @@ export interface BusinessProfile {
   vatEnabled: boolean;
   vatRate: number; // percent, e.g. 16
   paymentInstructions: string; // e.g. "Till 123456" shown on invoices
+  storeLink: string; // online shop / social page, shown on receipts and the catalogue
 }
 
 export const DEFAULT_PROFILE: BusinessProfile = {
@@ -73,6 +74,7 @@ export const DEFAULT_PROFILE: BusinessProfile = {
   vatEnabled: false,
   vatRate: 16,
   paymentInstructions: '',
+  storeLink: '',
 };
 
 const PROFILE_KEYS: Record<keyof BusinessProfile, string> = {
@@ -88,6 +90,7 @@ const PROFILE_KEYS: Record<keyof BusinessProfile, string> = {
   vatEnabled: 'biz_vat_enabled',
   vatRate: 'biz_vat_rate',
   paymentInstructions: 'biz_payment_instructions',
+  storeLink: 'biz_store_link',
 };
 
 export async function getBusinessProfile(db: Db): Promise<BusinessProfile> {
@@ -106,6 +109,7 @@ export async function getBusinessProfile(db: Db): Promise<BusinessProfile> {
   if (str('vatEnabled') !== undefined) p.vatEnabled = str('vatEnabled') === '1';
   if (str('vatRate') !== undefined && Number.isFinite(Number(str('vatRate')))) p.vatRate = Number(str('vatRate'));
   if (str('paymentInstructions') !== undefined) p.paymentInstructions = str('paymentInstructions');
+  if (str('storeLink') !== undefined) p.storeLink = str('storeLink');
   return p;
 }
 

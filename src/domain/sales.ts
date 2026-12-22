@@ -4,6 +4,7 @@ import { formatAmount } from '../utils/money';
 import { getBusinessProfile, getNumberSetting, getSetting, setSetting } from './settings';
 import { getSellable } from './catalog';
 import { recordMovement } from './stock';
+import { discountForCode, loyaltyFor } from './promos';
 import { NotFoundError, ValidationError, cleanText, requireNonNegativeInt, requirePositiveInt } from './errors';
 
 /* ------------------------------------------------------------------ */
@@ -55,6 +56,12 @@ export interface SaleInput {
   /** Expected date of payment for any credit balance, 'YYYY-MM-DD'. */
   dueDate?: string | null;
   createdBy?: number | null;
+  /** A discount code to apply on top of any manual discount. */
+  discountCode?: string | null;
+  /** Loyalty points the customer is spending on this sale. */
+  redeemPoints?: number;
+  /** Customer order being collected: its deposits count toward this sale. */
+  orderId?: number | null;
 }
 
 export interface SaleItem {
@@ -75,7 +82,7 @@ export interface Payment {
   id: number;
   saleId: number | null;
   customerId: number | null;
-  kind: 'sale_payment' | 'debt_payment' | 'refund' | 'void_refund';
+  kind: 'sale_payment' | 'debt_payment' | 'refund' | 'void_refund' | 'deposit' | 'deposit_refund';
   method: PaymentMethod;
   amount: number;
   reference: string | null;
@@ -192,10 +199,34 @@ export async function createSale(db: Db, input: SaleInput): Promise<{ saleId: nu
 
     const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
     if (saleDiscount > subtotal) throw new ValidationError('Discount cannot be more than the sale total');
-    const total = subtotal - saleDiscount;
+
+    // Discount codes and loyalty points come off what is left after the manual discount.
+    let discount = saleDiscount;
+    const code = cleanText(input.discountCode);
+    if (code) discount += await discountForCode(db, code, subtotal - discount);
+    const points = requireNonNegativeInt(input.redeemPoints ?? 0, 'Points');
+    if (points > 0) {
+      if (!input.customerId) throw new ValidationError('Choose the customer whose points are being used');
+      const loyalty = await loyaltyFor(db, input.customerId);
+      if (!loyalty.enabled) throw new ValidationError('Loyalty points are switched off');
+      if (points > loyalty.points) throw new ValidationError(`The customer only has ${loyalty.points} points`);
+      const worth = points * loyalty.pointValue;
+      if (worth > subtotal - discount) throw new ValidationError('Those points are worth more than the sale');
+      discount += worth;
+    }
+    const total = subtotal - discount;
 
     // 2. Payments and credit.
-    const paid = payments.reduce((s, p) => s + p.amount, 0);
+    let deposit = 0;
+    if (input.orderId) {
+      const d = await db.first<{ t: number }>(
+        'SELECT COALESCE(SUM(amount), 0) AS t FROM payments WHERE order_id = ? AND sale_id IS NULL',
+        [input.orderId],
+      );
+      deposit = d?.t ?? 0;
+    }
+    const paidNow = payments.reduce((s, p) => s + p.amount, 0);
+    const paid = paidNow + deposit;
     if (paid > total) throw new ValidationError('Payments add up to more than the sale total');
     const balance = total - paid;
     if (input.customerId) {
@@ -221,9 +252,9 @@ export async function createSale(db: Db, input: SaleInput): Promise<{ saleId: nu
     const receiptNo = await nextReceiptNo(db);
     const sale = await db.run(
       `INSERT INTO sales (receipt_no, customer_id, subtotal, discount, tax, total, amount_paid, returned_total, status,
-                          notes, due_date, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'completed', ?, ?, ?, ?)`,
-      [receiptNo, input.customerId ?? null, subtotal, saleDiscount, tax, total, paid, cleanText(input.notes), balance > 0 ? dueDate : null, input.createdBy ?? null, now],
+                          notes, due_date, created_by, created_at, discount_code, points_redeemed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'completed', ?, ?, ?, ?, ?, ?)`,
+      [receiptNo, input.customerId ?? null, subtotal, discount, tax, total, paid, cleanText(input.notes), balance > 0 ? dueDate : null, input.createdBy ?? null, now, code ? code.toUpperCase() : null, points],
     );
     const saleId = sale.lastInsertRowId;
 
@@ -249,6 +280,9 @@ export async function createSale(db: Db, input: SaleInput): Promise<{ saleId: nu
          VALUES (?, ?, 'sale_payment', ?, ?, ?, ?, ?)`,
         [saleId, input.customerId ?? null, p.method, p.amount, p.reference, input.createdBy ?? null, now],
       );
+    }
+    if (input.orderId) {
+      await db.run('UPDATE payments SET sale_id = ? WHERE order_id = ? AND sale_id IS NULL', [saleId, input.orderId]);
     }
     return { saleId, receiptNo, total, balance };
   });

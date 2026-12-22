@@ -184,7 +184,7 @@ export async function slowMovers(db: Db, r: DateRange, limit = 20): Promise<{ va
 export async function salesByPaymentMethod(db: Db, r: DateRange): Promise<{ method: string; total: number }[]> {
   return db.all(
     `SELECT p.method, SUM(p.amount) AS total FROM payments p JOIN sales s ON s.id = p.sale_id
-      WHERE p.kind = 'sale_payment' AND s.status = 'completed' AND substr(p.created_at, 1, 10) BETWEEN ? AND ?
+      WHERE p.kind IN ('sale_payment', 'deposit') AND s.status = 'completed' AND substr(p.created_at, 1, 10) BETWEEN ? AND ?
       GROUP BY p.method ORDER BY total DESC`,
     [r.from, r.to],
   );
@@ -227,6 +227,8 @@ export interface ProfitAndLoss {
   grossProfit: number;
   expenses: { name: string; total: number }[];
   totalExpenses: number;
+  /** Deposits kept from cancelled orders. */
+  otherIncome: number;
   netProfit: number;
   /** Owner drawings in the period: shown for information, not deducted from profit. */
   drawings: number;
@@ -236,14 +238,20 @@ export async function profitAndLoss(db: Db, r: DateRange): Promise<ProfitAndLoss
   const s = await salesSummary(db, r);
   const e = await expenseBreakdown(db, r.from, r.to);
   const costs = e.byCategory.filter((c) => c.affectsProfit).map((c) => ({ name: c.name, total: c.total }));
+  const kept = await db.first<{ t: number }>(
+    "SELECT COALESCE(SUM(kept_deposit), 0) AS t FROM orders WHERE status = 'cancelled' AND substr(cancelled_at, 1, 10) BETWEEN ? AND ?",
+    [r.from, r.to],
+  );
+  const otherIncome = kept?.t ?? 0;
   return {
     range: r,
+    otherIncome,
     netSales: s.netSales,
     costOfGoods: s.costOfGoods,
     grossProfit: s.grossProfit,
     expenses: costs,
     totalExpenses: e.businessTotal,
-    netProfit: s.grossProfit - e.businessTotal,
+    netProfit: s.grossProfit + otherIncome - e.businessTotal,
     drawings: e.total - e.businessTotal,
   };
 }

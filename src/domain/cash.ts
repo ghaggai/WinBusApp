@@ -19,7 +19,9 @@ export interface CashSummary {
   expensesPaid: MethodTotals;
   /** Paid to suppliers, net of any refunds from them. */
   suppliersPaid: MethodTotals;
-  /** salesReceived + debtCollected - refundsPaid - expensesPaid - suppliersPaid */
+  /** Deposits taken for customer orders. */
+  deposits: MethodTotals;
+  /** salesReceived + debtCollected + deposits - refundsPaid - expensesPaid - suppliersPaid */
   net: MethodTotals;
 }
 
@@ -30,6 +32,7 @@ export async function cashSummary(db: Db, date: string): Promise<CashSummary> {
     salesReceived: zero(),
     debtCollected: zero(),
     refundsPaid: zero(),
+    deposits: zero(),
     expensesPaid: zero(),
     suppliersPaid: zero(),
     net: zero(),
@@ -41,7 +44,8 @@ export async function cashSummary(db: Db, date: string): Promise<CashSummary> {
   for (const p of pays) {
     if (p.kind === 'sale_payment') s.salesReceived[p.method] += p.total;
     else if (p.kind === 'debt_payment') s.debtCollected[p.method] += p.total;
-    else s.refundsPaid[p.method] += -p.total; // refund and void_refund are stored negative
+    else if (p.kind === 'deposit') s.deposits[p.method] += p.total;
+    else s.refundsPaid[p.method] += -p.total; // refunds of any kind are stored negative
   }
   const exps = await db.all<{ method: PaymentMethod; total: number }>(
     "SELECT method, SUM(amount) AS total FROM expenses WHERE status = 'active' AND expense_date = ? GROUP BY method",
@@ -54,7 +58,7 @@ export async function cashSummary(db: Db, date: string): Promise<CashSummary> {
   );
   for (const e of sup) s.suppliersPaid[e.method] += e.total;
   for (const m of PAYMENT_METHODS) {
-    s.net[m.id] = s.salesReceived[m.id] + s.debtCollected[m.id] - s.refundsPaid[m.id] - s.expensesPaid[m.id] - s.suppliersPaid[m.id];
+    s.net[m.id] = s.salesReceived[m.id] + s.debtCollected[m.id] + s.deposits[m.id] - s.refundsPaid[m.id] - s.expensesPaid[m.id] - s.suppliersPaid[m.id];
   }
   return s;
 }

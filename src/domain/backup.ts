@@ -9,7 +9,7 @@ export const BACKUP_FORMAT = 'winbus-backup';
 export const BACKUP_TABLES = [
   'settings', 'categories', 'products', 'variants', 'customers', 'suppliers', 'users',
   'expense_categories', 'sales', 'sale_items', 'sale_returns', 'sale_return_items', 'payments',
-  'purchases', 'purchase_items', 'supplier_payments', 'expenses', 'cash_sessions', 'stock_movements',
+  'purchases', 'purchase_items', 'supplier_payments', 'expenses', 'cash_sessions', 'stock_movements', 'orders', 'discount_codes',
 ] as const;
 
 export interface BackupFile {
