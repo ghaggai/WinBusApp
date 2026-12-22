@@ -8,25 +8,28 @@ import { sendWhatsApp, sharePdf, shareTextFile } from '../app/output';
 import { dailySales, productPerformance, profitAndLoss, ProfitAndLoss, rangeFor, RangeKey, receivables, salesByCategory, salesByPaymentMethod, salesSummary, slowMovers, topCustomers } from '../domain/reports';
 import { stockValuation } from '../domain/stock';
 import { paymentLabel } from '../domain/sales';
-import { expensesCsv, salesCsv, vatSummary } from '../domain/exports';
+import { expensesCsv, expensesRows, salesCsv, salesRows, vatSummary } from '../domain/exports';
 import { awaitingEtims } from '../domain/etims';
-import { esc, reminderMessage } from '../domain/documents';
+import { reminderMessage, reportHtml } from '../domain/documents';
 import { BusinessProfile } from '../domain/settings';
 import { prettyDate, prettyDateTime } from '../utils/time';
 import { RANGES } from './money';
 
 function pnlHtml(p: ProfitAndLoss, biz: BusinessProfile): string {
-  const row = (a: string, b: number, bold = false) =>
-    `<tr style="${bold ? 'font-weight:bold' : ''}"><td style="padding:6px;border-bottom:1px solid #ddd">${esc(a)}</td><td style="padding:6px;border-bottom:1px solid #ddd;text-align:right">${esc(fmt(b, biz.currency))}</td></tr>`;
-  return `<html><head><meta charset="utf-8"></head><body style="font-family:Arial;margin:24px">
-    ${biz.logoUri ? `<img src="${esc(biz.logoUri)}" style="max-height:70px">` : ''}
-    <h2>${esc(biz.name)}</h2><div>${esc(biz.address)}</div><div>${esc(biz.taxPin ? `KRA PIN: ${biz.taxPin}` : '')}</div>
-    <h3>Profit and loss, ${esc(prettyDate(p.range.from))} to ${esc(prettyDate(p.range.to))}</h3>
-    <table style="width:100%;border-collapse:collapse">
-    ${row('Sales', p.netSales)}${row('Cost of goods sold', -p.costOfGoods)}${row('Gross profit', p.grossProfit, true)}
-    ${p.otherIncome ? row('Deposits kept', p.otherIncome) : ''}
-    ${p.expenses.map((e) => row(e.name, -e.total)).join('')}${row('Total expenses', -p.totalExpenses)}${row('Net profit', p.netProfit, true)}
-    </table></body></html>`;
+  const m = (n: number) => fmt(n, biz.currency);
+  return reportHtml(biz, 'PROFIT AND LOSS', [['From', prettyDate(p.range.from)], ['To', prettyDate(p.range.to)]], [
+    {
+      rows: [
+        ['Sales', m(p.netSales)],
+        ['Cost of goods sold', m(-p.costOfGoods)],
+        ['Gross profit', m(p.grossProfit)],
+        ...(p.otherIncome ? [['Deposits kept', m(p.otherIncome)]] : []),
+        ...p.expenses.map((e) => [e.name, m(-e.total)]),
+        ['Total expenses', m(-p.totalExpenses)],
+        ['Net profit', m(p.netProfit)],
+      ],
+    },
+  ]);
 }
 
 export function ReportsScreen() {
@@ -156,6 +159,15 @@ export function ReportsScreen() {
           ) : <T kind="muted">Add your KRA PIN under Business profile to track eTIMS invoices.</T>}
           <Button kind="secondary" title="Export sales (CSV)" icon="download-outline" onPress={() => run(async () => shareTextFile(`sales-${data.r.from}-to-${data.r.to}.csv`, await exclusive(() => salesCsv(db, data.r)), 'text/csv'))} />
           <Button kind="secondary" title="Export expenses (CSV)" icon="download-outline" onPress={() => run(async () => shareTextFile(`expenses-${data.r.from}-to-${data.r.to}.csv`, await exclusive(() => expensesCsv(db, data.r)), 'text/csv'))} />
+          {(['Sales', 'Expenses'] as const).map((name) => (
+            <Button key={name} kind="secondary" title={`${name} report (PDF)`} icon="document-outline" onPress={() => run(async () => {
+              const rows = await exclusive(() => (name === 'Sales' ? salesRows : expensesRows)(db, data.r));
+              await sharePdf(
+                reportHtml({ ...profile, logoUri: await dataUri(profile.logoUri) }, `${name.toUpperCase()} REPORT`, [['From', prettyDate(data.r.from)], ['To', prettyDate(data.r.to)]], [{ rows, headed: true }]),
+                `${name} ${data.r.from} to ${data.r.to}`,
+              );
+            })} />
+          ))}
         </>
       ) : null}
     </Screen>

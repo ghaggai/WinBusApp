@@ -1,0 +1,80 @@
+name: Android APK
+
+on:
+  push:
+    branches: [zunkuft-enterprises]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Generate the Android project
+        run: |
+          # A higher number each build, so a newer APK installs over an older one.
+          node -e "const f='app.json',j=require('./'+f);j.expo.android.versionCode=${{ github.run_number }};require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild -p android --no-install
+
+      - name: Build the release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          SIGN=()
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            SIGN=(-Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore"
+                  -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD"
+                  -Pandroid.injected.signing.key.alias=zke
+                  -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD")
+            echo "SIGNING=your private key" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING=the public test key" >> "$GITHUB_ENV"
+          fi
+          cd android
+          ./gradlew assembleRelease --no-daemon "${SIGN[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          # Annotations can be read without opening the full log.
+          if [ -f "$RUNNER_TEMP/gradle.log" ]; then
+            grep -nE "^e: |error:|What went wrong|FAILED" -A3 "$RUNNER_TEMP/gradle.log" | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
+            echo
+          fi
+
+      - name: Publish the APK as a download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="ZKE-Manager-${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          gh release create "zke-build-${{ github.run_number }}" "$APK" \
+            --target "${{ github.sha }}" \
+            --title "ZKE Manager, build ${{ github.run_number }}" \
+            --notes "Open this page on the Android phone and tap the .apk file. Signed with $SIGNING."

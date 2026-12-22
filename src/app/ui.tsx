@@ -192,7 +192,7 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
         <T>{label}</T>
         {hint ? <T kind="muted">{hint}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.primary }} />
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.accent }} />
     </Row>
   );
 }
@@ -225,7 +225,7 @@ export function ListItem({
         <Image source={{ uri: image }} style={s.thumb} />
       ) : icon ? (
         <View style={[s.thumb, s.thumbIcon]}>
-          <Ionicons name={icon} size={20} color={colors.primary} />
+          <Ionicons name={icon} size={20} color={colors.accent} />
         </View>
       ) : null}
       <View style={s.fill}>
@@ -380,5 +380,5 @@ export const s = StyleSheet.create({
   sheetHead: { paddingHorizontal: 16, paddingTop: 14 },
   barBlock: { marginBottom: 6 },
   barTrack: { height: 8, borderRadius: 4, backgroundColor: colors.primarySoft, overflow: 'hidden' },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
 });

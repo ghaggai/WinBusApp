@@ -94,7 +94,7 @@ export async function ingestMessage(db: Db, m: IncomingMessage): Promise<boolean
 
   // Never keep anything from the owner's personal wallet. A text is kept only if it looks like a collection.
   if (/m-?pesa\s+(?:account\s+)?balance/i.test(m.text)) return false;
-  if (m.source === 'sms' && !/^\s*[A-Z0-9]{10}\s+confirmed[\s\S]*(?:ksh|kes)[\s\S]*received/i.test(m.text)) return false;
+  if (m.source === 'sms' && !(/\breceived\b/i.test(m.text) && /(?:ksh|kes)\.?\s*\d/i.test(m.text))) return false;
   await db.run('INSERT OR IGNORE INTO mpesa_unrecognized (source, raw_message, received_at) VALUES (?, ?, ?)', [m.source, withTitle ?? m.text, receivedAt]);
   await db.run('DELETE FROM mpesa_unrecognized WHERE id NOT IN (SELECT id FROM mpesa_unrecognized ORDER BY id DESC LIMIT 20)');
   return false;

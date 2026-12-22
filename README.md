@@ -1,4 +1,4 @@
-# WinBus
+# ZKE Manager (Zunkuft Enterprises)
 
 Shop management app for a small retail business in Kenya. Built with Expo (React Native). All records are stored on the phone in SQLite, so it works without internet.
 
@@ -38,16 +38,20 @@ Enter the business name and a PIN. Then add the logo, phone, address and M-Pesa 
 
 Works in the installed APK, not in Expo Go. No SMS permission is used.
 
-1. Install the app, then open **More > M-Pesa capture > Open Notification access** and switch WinBus on.
+1. Install the app, then open **More > M-Pesa capture > Open Notification access** and switch ZKE Manager on.
 2. If Android says "Restricted setting" (usual for APKs on Android 13+): on the same screen tap **Open App info**, the three dots, **Allow restricted settings**, then repeat step 1.
 3. Keep notifications on for your SMS app (sender MPESA) and the M-Pesa Business app, with message text visible.
-4. If payments are missed after the phone has been idle, set WinBus's battery use to **Unrestricted**.
+4. If payments are missed after the phone has been idle, set ZKE Manager's battery use to **Unrestricted**.
 
 The listener is in `modules/mpesa-listener`; its service and permission are declared in that module's `AndroidManifest.xml` and merged into the app at build time. The parser is `src/utils/mpesaParser.ts`.
 
-With more than one shop, payments are filed in whichever shop is open when they are picked up, so switch to the right shop before selling.
-
 A detected payment is not proof on its own: for large sales, check your M-Pesa statement.
+
+## Download the APK
+
+Every push to `zunkuft-enterprises` runs `.github/workflows/android-apk.yml`, which tests, builds and publishes the APK under **Releases**.
+
+Until the repository has the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` (key alias `zke`), APKs are signed with React Native's public test key. Set a private key **before** real records go on a phone: changing keys later means uninstalling, which deletes them.
 
 ## Backup
 

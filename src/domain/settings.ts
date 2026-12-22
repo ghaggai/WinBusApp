@@ -62,7 +62,7 @@ export interface BusinessProfile {
 }
 
 export const DEFAULT_PROFILE: BusinessProfile = {
-  name: 'My Business',
+  name: 'Zunkuft Enterprises',
   tagline: '',
   logoUri: null,
   phone: '',

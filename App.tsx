@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, AppState, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -22,7 +22,7 @@ import { PurchaseDetailScreen, PurchaseFormScreen, SupplierDetailScreen, Supplie
 import { OrderDetailScreen, OrderFormScreen, OrdersScreen } from './src/screens/orders';
 import { ReportsScreen } from './src/screens/reports';
 import {
-  BackupScreen, BusinessScreen, CatalogueScreen, DiscountsScreen, PreferencesScreen, SecurityScreen, ShopsScreen, UsersScreen,
+  BackupScreen, BusinessScreen, CatalogueScreen, DiscountsScreen, PreferencesScreen, SecurityScreen, UsersScreen,
 } from './src/screens/settings';
 import { ScannerScreen } from './src/screens/scanner';
 import { MpesaScreen } from './src/screens/mpesa';
@@ -41,7 +41,12 @@ const icon = (name: IconName) => ({ color, size }: { color: string; size: number
 function HomeTabs() {
   const { profile } = useApp();
   return (
-    <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: colors.primary }}>
+    <Tabs.Navigator
+      screenOptions={{
+        tabBarActiveTintColor: colors.accent,
+        headerLeft: () => <Image source={require('./assets/logo-ze-short.png')} style={{ width: 44, height: 32, marginLeft: 14 }} resizeMode="contain" accessibilityLabel="Zunkuft Enterprises" />,
+      }}
+    >
       <Tabs.Screen name="Home" component={HomeScreen} options={{ title: profile.name, tabBarLabel: 'Home', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="Sell" component={SellScreen} options={{ title: 'New sale', tabBarLabel: 'Sell', tabBarIcon: icon('cart-outline') }} />
       <Tabs.Screen name="Products" component={ProductsScreen} options={{ tabBarIcon: icon('bag-outline') }} />
@@ -80,7 +85,6 @@ const SCREENS: [string, React.ComponentType<any>, string, Permission?][] = [
   ['Users', UsersScreen, 'Staff and PIN', 'manage_users'],
   ['Security', SecurityScreen, 'Lock and fingerprint'],
   ['Backup', BackupScreen, 'Backup and restore', 'backup'],
-  ['Shops', ShopsScreen, 'Shops', 'manage_users'],
   ['Mpesa', MpesaScreen, 'M-Pesa capture', 'sell'],
 ];
 

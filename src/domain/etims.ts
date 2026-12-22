@@ -1,10 +1,12 @@
 /**
- * eTIMS helper. WinBus does not transmit to KRA: the invoice is issued in an
+ * eTIMS helper. ZKE Manager does not transmit to KRA: the invoice is issued in an
  * official eTIMS tool, and its number is recorded against the sale here.
  */
 import { Db } from '../db/types';
 import { formatAmount } from '../utils/money';
-import { prettyDateTime } from '../utils/time';
+import { prettyDate, prettyDateTime } from '../utils/time';
+import { reportHtml } from './documents';
+import { BusinessProfile } from './settings';
 import { DateRange } from './reports';
 import { SaleDetail } from './sales';
 import { NotFoundError, ValidationError, cleanText } from './errors';
@@ -26,6 +28,14 @@ export function etimsDetails(sale: SaleDetail): string {
   if (lines > total) out.push(`Discount on whole sale: ${formatAmount(lines - total)}`);
   out.push(`Total: ${formatAmount(total)}`);
   return out.join('\n');
+}
+
+/** The same details as a branded page, to file or hand over. */
+export function etimsSummaryHtml(sale: SaleDetail, p: BusinessProfile): string {
+  const meta: [string, string][] = [['Sale', sale.receiptNo], ['Date', prettyDate(sale.createdAt.slice(0, 10))]];
+  if (p.taxPin) meta.push(['PIN', p.taxPin]);
+  meta.push(['eTIMS', sale.etimsNo ?? 'Not yet issued']);
+  return reportHtml(p, 'eTIMS SUMMARY', meta, [{ rows: etimsDetails(sale).split('\n').slice(1).map((line) => [line]) }]);
 }
 
 export async function setEtimsNumber(db: Db, saleId: number, value: string): Promise<void> {

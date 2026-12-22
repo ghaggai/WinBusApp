@@ -17,6 +17,10 @@ export interface TillReceipt {
   amount: number;
   /** Name and/or phone, or the JumbeID on a Jumbe alert. */
   customerIdentifier: string;
+  senderName: string | null;
+  senderPhone: string | null;
+  /** Set on an M-PESA Jumbe alert, which shows no name or phone. */
+  jumbeId: string | null;
   /** Local 'YYYY-MM-DDTHH:MM:SS'. From the message when it has one. */
   timestamp: string;
   /** The original text, kept for audit. */
@@ -74,6 +78,14 @@ function sender(rest: string): string {
   return [tidy(name), phone.replace(/\s/g, '')].filter(Boolean).join(' ');
 }
 
+/** `who` is a name and/or phone (name first), or a JumbeID. */
+function senderParts(who: string): Pick<TillReceipt, 'senderName' | 'senderPhone' | 'jumbeId'> {
+  if (/^[A-Z]{1,3}_?\d{2}$/i.test(who)) return { senderName: null, senderPhone: null, jumbeId: who };
+  const phone = new RegExp(`${PHONE}$`).exec(who)?.[0] ?? null;
+  const name = (phone ? who.slice(0, -phone.length) : who).trim();
+  return { senderName: name || null, senderPhone: phone, jumbeId: null };
+}
+
 function build(code: string, amountText: string, who: string, stamp: string | null, raw: string, opts: ParseOptions): TillReceipt | null {
   const amount = Number(amountText.replace(/,/g, ''));
   if (!(amount > 0)) return null;
@@ -81,6 +93,7 @@ function build(code: string, amountText: string, who: string, stamp: string | nu
     transactionCode: code.toUpperCase(),
     amount,
     customerIdentifier: who,
+    ...senderParts(who),
     timestamp: stamp ?? opts.receivedAt ?? nowStamp(),
     rawMessage: raw,
   };

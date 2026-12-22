@@ -8,6 +8,7 @@ import { dataUri, photoUri, pickPhoto } from '../app/media';
 import { exclusive } from '../app/lock';
 import { kvGet, kvSet } from '../app/kv';
 import { sharePdf, shareText } from '../app/output';
+import { LOGO_LONG_URI } from '../brand/logo';
 import { exportBackup, pickBackup, restorePhotos } from '../app/backupFile';
 import { CloudBackup, cloudConfigured, cloudSession, lastBackupAt, listCloudBackups, restoreCloudBackup, signIn, signOut, uploadBackup } from '../app/cloud';
 import { restoreBackup, summarizeBackup } from '../domain/backup';
@@ -293,20 +294,6 @@ export function BackupScreen() {
   );
 }
 
-export function ShopsScreen() {
-  const { shop, shops, addShop, switchShop } = useApp();
-  const { run } = useAction();
-  const [name, setName] = useState('');
-  return (
-    <Screen>
-      <T kind="muted">Each shop keeps its own products, sales, staff, settings and backups.</T>
-      {shops.map((x) => <ListItem key={x.id} title={x.name} icon="storefront-outline" badge={x.id === shop.id ? <Badge text="Open now" /> : undefined} onPress={x.id === shop.id ? undefined : () => confirm('Switch shop?', `Open ${x.name}?`, 'Switch', () => run(() => switchShop(x.id)))} />)}
-      <Field label="New shop name" value={name} onChangeText={setName} />
-      <Button title="Add shop" onPress={() => run(async () => { await addShop(name); setName(''); })} />
-    </Screen>
-  );
-}
-
 export function CatalogueScreen() {
   const { db, profile } = useApp();
   const { busy, run } = useAction();
@@ -331,7 +318,7 @@ export function CatalogueScreen() {
         const options = full!.variants.filter((v) => v.name && (!inStockOnly || v.stockQty > 0)).map((v) => v.name).join(', ');
         cards.push(`<div class="c">${img ? `<img src="${img}">` : ''}<h3>${esc(p.name)}</h3><div class="p">${esc(price(p.minPrice, p.maxPrice))}</div><div>${esc(options)}</div></div>`);
       }
-      const logo = await dataUri(profile.logoUri);
+      const logo = (await dataUri(profile.logoUri)) ?? LOGO_LONG_URI;
       await sharePdf(`<html><head><meta charset="utf-8"><style>body{font-family:Arial;margin:20px}.c{display:inline-block;vertical-align:top;width:31%;margin:1%;page-break-inside:avoid}.c img{width:100%;border-radius:8px}h3{margin:6px 0 2px;font-size:14px}.p{font-weight:bold}</style></head><body>${logo ? `<img src="${logo}" style="max-height:70px">` : ''}<h1>${esc(profile.name)}</h1><p>${esc(contact)}</p>${cards.join('')}</body></html>`, `${profile.name} catalogue`);
     });
 

@@ -1,13 +1,16 @@
-/** Brand colours live here: change them when the logo arrives. */
+/** Zunkuft Enterprises brand: black lettering and a red swoosh and star, on white. */
 export const colors = {
-  primary: '#0F6E56',
-  primaryDark: '#0A4F3E',
-  primarySoft: '#E3F2ED',
-  bg: '#F4F5F3',
+  /** Buttons and headers. */
+  primary: '#000000',
+  primaryDark: '#000000',
+  /** The logo red: active tabs, links, badges and accents. */
+  accent: '#FF4433',
+  primarySoft: '#FFECEA',
+  bg: '#F6F6F6',
   card: '#FFFFFF',
-  text: '#17201D',
-  muted: '#66716D',
-  border: '#DDE2DF',
+  text: '#111111',
+  muted: '#666666',
+  border: '#E2E2E2',
   danger: '#B3261E',
   dangerSoft: '#FBE9E7',
   warn: '#8A5A00',

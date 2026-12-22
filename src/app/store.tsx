@@ -1,11 +1,10 @@
-/** App-wide state: the open database, who is signed in, the cart and the current shop. */
+/** App-wide state: the open database, who is signed in and the cart. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { openAppDb } from '../db/expoDb';
 import { Db } from '../db/types';
 import { BusinessProfile, getBusinessProfile, getSetting, setSetting } from '../domain/settings';
 import { can, hasUsers, Permission, User } from '../domain/users';
-import { kvGet, kvSet } from './kv';
 import { exclusive } from './lock';
 import { alert } from './ui';
 
@@ -15,7 +14,7 @@ export interface Shop {
   db: string;
 }
 
-const MAIN_SHOP: Shop = { id: 'main', name: 'Main shop', db: 'winbus.db' };
+const MAIN_SHOP: Shop = { id: 'main', name: 'Zunkuft Enterprises', db: 'winbus.db' };
 
 export interface CartLine {
   variantId: number;
@@ -57,9 +56,6 @@ interface AppState {
   finishSetup(): Promise<void>;
   can(p: Permission): boolean;
   shop: Shop;
-  shops: Shop[];
-  addShop(name: string): Promise<void>;
-  switchShop(id: string): Promise<void>;
   /** Re-read everything, e.g. after restoring a backup. */
   reload(): Promise<void>;
   cart: CartLine[];
@@ -84,8 +80,6 @@ export function AppProvider({ children, fallback }: { children: React.ReactNode;
   const [user, setUser] = useState<User | null>(null);
   const [locked, setLocked] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
-  const [shops, setShops] = useState<Shop[]>([MAIN_SHOP]);
-  const [shop, setShop] = useState<Shop>(MAIN_SHOP);
   const [cart, setCart] = useState<CartLine[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -95,11 +89,11 @@ export function AppProvider({ children, fallback }: { children: React.ReactNode;
   }, []);
 
   const open = useCallback(
-    async (s: Shop) => {
-      let p = dbs.get(s.db);
+    async () => {
+      let p = dbs.get(MAIN_SHOP.db);
       if (!p) {
-        p = openAppDb(s.db).then((raw) => tracked(raw, bump));
-        dbs.set(s.db, p);
+        p = openAppDb(MAIN_SHOP.db).then((raw) => tracked(raw, bump));
+        dbs.set(MAIN_SHOP.db, p);
       }
       const d = await p;
       const done = (await getSetting(d, 'setup_done')) === '1';
@@ -108,24 +102,13 @@ export function AppProvider({ children, fallback }: { children: React.ReactNode;
       setUser(null);
       setLocked(await hasUsers(d));
       setCart([]);
-      setShop(s);
       setDb(d);
     },
     [bump],
   );
 
   useEffect(() => {
-    (async () => {
-      try {
-        const saved = await kvGet('shops');
-        const list: Shop[] = saved ? JSON.parse(saved) : [MAIN_SHOP];
-        const current = await kvGet('shop');
-        setShops(list);
-        await open(list.find((s) => s.id === current) ?? list[0]);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    })();
+    open().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [open]);
 
   useEffect(() => {
@@ -149,30 +132,15 @@ export function AppProvider({ children, fallback }: { children: React.ReactNode;
       },
       // Before any PIN is set up, the person holding the phone is the owner.
       can: (p) => (user ? can(user.role, p) : true),
-      shop,
-      shops,
-      addShop: async (name) => {
-        const n = name.trim();
-        if (!n) throw new Error('Enter a name for the shop');
-        const id = `s${Date.now().toString(36)}`;
-        const next = [...shops, { id, name: n, db: `winbus-${id}.db` }];
-        await kvSet('shops', JSON.stringify(next));
-        setShops(next);
-      },
-      switchShop: async (id) => {
-        const s = shops.find((x) => x.id === id);
-        if (!s) return;
-        await kvSet('shop', id);
-        await open(s);
-      },
+      shop: MAIN_SHOP,
       reload: async () => {
-        await open(shop);
+        await open();
         bump();
       },
       cart,
       setCart,
     };
-  }, [db, version, profile, user, locked, setupDone, shop, shops, cart, open, bump]);
+  }, [db, version, profile, user, locked, setupDone, cart, open, bump]);
 
   if (!value) return <>{fallback(error)}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

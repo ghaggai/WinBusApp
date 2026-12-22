@@ -26,7 +26,7 @@ test('plain receipt: placeholders by default, real branding once saved', async (
   const r = await createSale(db, { customerId: jane, items: [{ variantId: tote, qty: 2, discount: 10000 }], discount: 5000, payments: [{ method: 'mpesa', amount: 300000, reference: 'QX1' }], dueDate: '2027-01-05' });
   const sale = (await getSale(db, r.saleId))!;
   let txt = receiptText(sale, await getBusinessProfile(db));
-  expect(txt.split('\n')[0]).toBe('My Business');
+  expect(txt.split('\n')[0]).toBe('Zunkuft Enterprises');
   expect(txt).toContain('Receipt: R00001');
   expect(txt).toContain('21 Dec 2026, 09:30');
   expect(txt).toContain('Customer: Jane Wanjiru');

@@ -22,6 +22,7 @@ import { getNumberSetting } from '../domain/settings';
 import { prettyDate, prettyDateTime } from '../utils/time';
 import { MpesaReceipts } from '../components/mpesa';
 import { EtimsCard } from '../components/etims';
+import { ReceiptImageButton } from '../components/receiptImage';
 import { syncMpesa } from '../app/mpesa';
 import { isFresh, listUnclaimed, MpesaReceipt, receiptsForSale } from '../domain/mpesaReceipts';
 import { scan } from './scanner';
@@ -388,7 +389,8 @@ export function SaleDetailScreen() {
 
       {profile.taxPin && sale.status === 'completed' ? <EtimsCard sale={sale} /> : null}
 
-      <Button title="Send receipt on WhatsApp" icon="logo-whatsapp" onPress={() => sendWhatsApp(sale.customerPhone, receiptMessage(sale, profile))} />
+      <ReceiptImageButton sale={sale} />
+      <Button kind="secondary" title="Send receipt on WhatsApp" icon="logo-whatsapp" onPress={() => sendWhatsApp(sale.customerPhone, receiptMessage(sale, profile))} />
       <Row>
         <Button style={s.fill} kind="secondary" title="SMS" icon="chatbubble-outline" onPress={() => sendSms(sale.customerPhone, receiptText(sale, profile))} />
         <Button style={s.fill} kind="secondary" title="Bluetooth" icon="print-outline" onPress={printThermal} />

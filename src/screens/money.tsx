@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { sharePdf } from '../app/output';
+import { dataUri } from '../app/media';
+import { reportHtml } from '../domain/documents';
 import { View } from 'react-native';
 import { useAction, useApp, useQuery } from '../app/store';
 import { Button, Card, Chips, DateField, Empty, Field, fmt, Line, List, ListItem, money, MoneyField, moneyText, Picker, s, Screen, Sheet, T, Toggle } from '../app/ui';
@@ -161,6 +164,24 @@ export function CashUpScreen() {
           })} />
         </>
       ) : null}
+      <Button kind="secondary" title="Share today's cash-up (PDF)" icon="document-outline" busy={busy} onPress={() => run(async () => {
+        const saved = data.today;
+        await sharePdf(
+          reportHtml({ ...profile, logoUri: await dataUri(profile.logoUri) }, 'DAILY CASH-UP', [['Date', prettyDate(date)]], [
+            {
+              heading: 'Cash',
+              rows: [
+                ['Opening cash', fmt(safe(floatText), c)],
+                ...rows.map(([label, t, sign]) => [label, fmt(sign * t.cash, c)]),
+                ['Till should hold', fmt(expected, c)],
+                ...(saved ? [['Counted', fmt(saved.countedCash, c)], ['Difference', fmt(saved.difference, c)]] : [['Counted', 'Not yet saved']]),
+              ],
+            },
+            { heading: 'Other money (net)', rows: PAYMENT_METHODS.filter((x) => x.id !== 'cash').map((x) => [x.label, fmt(summary.net[x.id], c)]) },
+          ]),
+          `Cash-up ${date}`,
+        );
+      })} />
       <T kind="heading">Past cash-ups</T>
       {data.history.map((h) => (
         <ListItem key={h.id} title={prettyDate(h.date)} subtitle={`Counted ${fmt(h.countedCash, c)} · expected ${fmt(h.expectedCash, c)}`} right={h.difference === 0 ? 'OK' : fmt(h.difference, c)} />

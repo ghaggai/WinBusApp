@@ -12,12 +12,15 @@ export function MpesaScreen() {
   const { db, profile } = useApp();
   const { run } = useAction();
   const [granted, setGranted] = useState(() => mpesaCapture?.isAccessGranted() ?? false);
+  const [unrestricted, setUnrestricted] = useState(() => mpesaCapture?.isBatteryUnrestricted() ?? false);
   const receipts = useQuery((d) => listUnclaimed(d), []);
   const unread = useQuery((d) => d.all<{ id: number; raw_message: string }>('SELECT id, raw_message FROM mpesa_unrecognized ORDER BY id DESC'), []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setGranted(mpesaCapture?.isAccessGranted() ?? false);
+      if (state !== 'active') return;
+      setGranted(mpesaCapture?.isAccessGranted() ?? false);
+      setUnrestricted(mpesaCapture?.isBatteryUnrestricted() ?? false);
     });
     return () => sub.remove();
   }, []);
@@ -27,16 +30,16 @@ export function MpesaScreen() {
       {mpesaCapture ? (
         <Card>
           <T kind="heading" color={granted ? colors.primary : colors.danger}>{granted ? 'Automatic capture is on' : 'Automatic capture is off'}</T>
-          <T kind="muted">WinBus reads only M-Pesa Business app notifications and texts from MPESA. They stay in your records on this phone and its backups.</T>
-          <Button title="Open Notification access" icon="notifications-outline" onPress={() => mpesaCapture?.openAccessSettings()} />
-          {granted ? (
-            <Button kind="secondary" title="Check for payments now" icon="refresh" onPress={() => run(() => syncMpesa(db))} />
+          <T kind="muted">ZKE Manager keeps only payment messages from MPESA and the M-Pesa apps. They stay in your records on this phone and its backups.</T>
+          <Button title="Turn on Notification Access" icon="notifications-outline" onPress={() => mpesaCapture?.openAccessSettings()} />
+          <Button kind="secondary" title="Open App Info" icon="information-circle-outline" onPress={() => mpesaCapture?.openAppSettings()} />
+          <T kind="muted">If Notification Access is greyed out (Restricted setting): tap Open App Info → tap the 3 dots (⋮) top-right → Allow restricted settings → return and turn ON ZKE Manager.</T>
+          {unrestricted ? (
+            <T kind="muted">Battery: unrestricted, so Android should not stop the listener.</T>
           ) : (
-            <>
-              <T kind="muted">If the switch is greyed out or says "Restricted setting": open App info below, tap the three dots at the top, choose "Allow restricted settings", then try again.</T>
-              <Button kind="secondary" title="Open App info" onPress={() => mpesaCapture?.openAppSettings()} />
-            </>
+            <Button kind="secondary" title="Stop battery saver closing it" icon="battery-charging-outline" onPress={() => mpesaCapture?.requestUnrestrictedBattery()} />
           )}
+          {granted ? <Button kind="secondary" title="Check for payments now" icon="refresh" onPress={() => run(() => syncMpesa(db))} /> : null}
         </Card>
       ) : (
         <Card><T>Automatic capture needs the installed Android app. You can still paste messages at checkout.</T></Card>
@@ -55,7 +58,7 @@ export function MpesaScreen() {
       {unread?.length ? (
         <>
           <T kind="heading">Messages not understood</T>
-          <T kind="muted">If a real Till payment is here, share it with your developer so the format can be added. Hide the names and numbers first.</T>
+          <T kind="muted">If a real Till payment is here, tap to share it with your developer so the format can be added. Hide the names and numbers first.</T>
           {unread.map((m) => (
             <ListItem key={m.id} title={m.raw_message} icon="share-outline" onPress={() => Share.share({ message: m.raw_message })} />
           ))}

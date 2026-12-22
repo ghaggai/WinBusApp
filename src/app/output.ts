@@ -4,7 +4,8 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { smsLink, telLink, whatsappLink } from '../utils/phone';
-import { escposBytes, toBase64 } from '../utils/escpos';
+import { escposBytes, fromBase64, toBase64 } from '../utils/escpos';
+import { LOGO_RASTER_BASE64 } from '../brand/logo';
 import { allowAway } from './lock';
 import { alert } from './ui';
 
@@ -71,10 +72,10 @@ export async function sharePdf(html: string, name: string): Promise<void> {
   await Sharing.shareAsync(target.uri, { mimeType: 'application/pdf', dialogTitle: name });
 }
 
-export async function shareImage(uri: string): Promise<void> {
+export async function shareImage(uri: string, mimeType = 'image/jpeg'): Promise<void> {
   if (web) return;
   allowAway();
-  await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
+  await Sharing.shareAsync(uri, { mimeType });
 }
 
 /**
@@ -84,7 +85,7 @@ export async function shareImage(uri: string): Promise<void> {
 export async function bluetoothPrint(text: string): Promise<void> {
   if (Platform.OS !== 'android') return alert('Android only', 'Bluetooth receipt printing works on Android phones.');
   await open(
-    `rawbt:base64,${toBase64(escposBytes(text))}`,
+    `rawbt:base64,${toBase64(escposBytes(text, fromBase64(LOGO_RASTER_BASE64)))}`,
     'Install the free "RawBT" app from the Play Store, pair your printer in it, then try again.',
   );
 }

@@ -1,11 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <application>
     <!-- Only the system can bind this service, and only after the owner turns on Notification access. -->
     <service
       android:name="expo.modules.mpesalistener.MpesaNotificationService"
-      android:label="WinBus M-Pesa payments"
+      android:label="ZKE Manager M-Pesa payments"
       android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-      android:exported="false">
+      android:exported="true">
       <intent-filter>
         <action android:name="android.service.notification.NotificationListenerService" />
       </intent-filter>

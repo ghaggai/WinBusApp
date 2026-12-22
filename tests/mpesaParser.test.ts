@@ -10,6 +10,9 @@ describe('Till SMS', () => {
       transactionCode: 'SBL81A2B3C',
       amount: 1500.5,
       customerIdentifier: 'JANE WANJIKU 254712345678',
+      senderName: 'JANE WANJIKU',
+      senderPhone: '254712345678',
+      jumbeId: null,
       timestamp: '2026-12-22T10:15:00',
       rawMessage: raw,
     });
@@ -50,6 +53,25 @@ describe('M-Pesa Business app notification', () => {
 
   test('without a transaction code it cannot be recorded safely', () => {
     expect(parseTillReceipt('You have received KES 750 from PETER OTIENO', { source: 'app' })).toBeNull();
+  });
+});
+
+describe('Zunkuft Enterprises formats', () => {
+  const till = { senderName: 'JOHN KAMAU', senderPhone: '254712345678', jumbeId: null };
+  test.each([
+    ['Jumbe with account', 'UCM0TEST06 Confirmed. Ksh10.00 received from JK78 for account 123456 - ZUNKUFT ENTERPRISES on 22/12/26 at 3:39 PM.', 10, { jumbeId: 'JK78', senderName: null, senderPhone: null, timestamp: '2026-12-22T15:39:00' }],
+    ['Jumbe without account', 'UCM0TEST02 Confirmed. Ksh10.00 received from JD89.', 10, { jumbeId: 'JD89' }],
+    ['Till with balance', 'UCM0TEST03 Confirmed. on 22/12/26 at 3:38 PM Ksh10.00 received from JOHN KAMAU 254712345678. New Account balance is Ksh15,410.00. Transaction cost, Ksh0.00.', 10, { ...till, timestamp: '2026-12-22T15:38:00' }],
+    ['Till with account', 'UCM0TEST04 Confirmed. on 22/12/26 at 3:38 PM Ksh10.00 received from 254712345678 JOHN KAMAU for account 123456 - ZUNKUFT ENTERPRISES. New Utility balance is Ksh15,410.00.', 10, till],
+  ])('%s', (_name, text, amount, extra) => {
+    expect(parseTillReceipt(text, { source: 'sms' })).toMatchObject({ transactionCode: text.slice(0, 10), amount, ...extra });
+  });
+
+  test.each([
+    'Payment received. You have received Ksh1,500.00 from JOHN KAMAU 0712345678. Transaction ID UCM0TEST05',
+    'Payment Received\nUCM0TEST05 Confirmed. KES 1,500.00 from JOHN KAMAU has been received.',
+  ])('Business app wording: %s', (text) => {
+    expect(parseTillReceipt(text, { source: 'app' })).toMatchObject({ transactionCode: 'UCM0TEST05', amount: 1500 });
   });
 });
 

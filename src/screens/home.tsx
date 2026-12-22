@@ -16,7 +16,7 @@ import { prettyDate, todayDate } from '../utils/time';
 
 export function HomeScreen() {
   const nav = useNavigation<any>();
-  const { profile, can, user, shop, shops, version } = useApp();
+  const { profile, can, user, version, shop } = useApp();
   const today = todayDate();
   const data = useQuery(async (d) => ({
     dash: await dashboard(d, today),
@@ -39,7 +39,7 @@ export function HomeScreen() {
 
   return (
     <Screen>
-      <T kind="muted">{prettyDate(today)}{user ? ` · ${user.name}` : ''}{shops.length > 1 ? ` · ${shop.name}` : ''}</T>
+      <T kind="muted">{prettyDate(today)}{user ? ` · ${user.name}` : ''}</T>
       <Button title="New sale" icon="cart-outline" onPress={() => nav.navigate('Sell')} />
       {dash && can('view_profit') ? (
         <>
@@ -109,7 +109,6 @@ export function MoreScreen() {
     ['Users', 'Staff and PIN', 'people-outline', 'manage_users'],
     ['Security', 'Lock and fingerprint', 'lock-closed-outline'],
     ['Backup', 'Backup and restore', 'cloud-upload-outline', 'backup'],
-    ['Shops', 'Shops', 'business-outline', 'manage_users'],
   ];
   return (
     <Screen>

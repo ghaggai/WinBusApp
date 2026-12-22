@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import expo.modules.kotlin.modules.Module
@@ -66,6 +67,20 @@ class MpesaListenerModule : Module() {
     /** App info page, where "Allow restricted settings" lives for apps installed from an APK. */
     Function("openAppSettings") {
       start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+
+    Function("isBatteryUnrestricted") {
+      val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+      power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    /** Ask to be left running when the phone is idle; fall back to the settings list. */
+    Function("requestUnrestrictedBattery") {
+      try {
+        start(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)))
+      } catch (e: Exception) {
+        start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+      }
     }
 
     AsyncFunction("getPending") {

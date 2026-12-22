@@ -14,6 +14,8 @@ export interface MpesaListenerNative {
   reconnect(): void;
   openAccessSettings(): void;
   openAppSettings(): void;
+  isBatteryUnrestricted(): boolean;
+  requestUnrestrictedBattery(): void;
   getPending(): Promise<PendingMessage[]>;
   remove(ids: string[]): Promise<void>;
   addListener(event: 'onMessage', listener: () => void): { remove(): void };

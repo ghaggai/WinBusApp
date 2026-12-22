@@ -2,6 +2,7 @@ import { BusinessProfile } from './settings';
 import { SaleDetail, CustomerStatement, paymentLabel } from './sales';
 import { formatMoney, formatAmount } from '../utils/money';
 import { prettyDate, prettyDateTime } from '../utils/time';
+import { LOGO_LONG_URI } from '../brand/logo';
 
 /** Escape text for safe inclusion in HTML (customer names, notes etc. are user-typed). */
 export function esc(s: string | null | undefined): string {
@@ -62,12 +63,12 @@ export function receiptMessage(sale: SaleDetail, p: BusinessProfile): string {
 
 const STYLE = `
   body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:24px;font-size:13px}
-  .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:16px}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #FF4433;padding-bottom:12px;margin-bottom:16px}
   .biz h1{margin:0 0 4px;font-size:22px} .biz div{color:#555}
-  .logo{max-height:70px;max-width:160px;margin-bottom:6px}
-  .doc{text-align:right} .doc h2{margin:0;font-size:20px;letter-spacing:1px}
+  .logo{max-height:90px;max-width:240px;margin-bottom:6px}
+  .doc{text-align:right} .doc h2{margin:0;font-size:20px;letter-spacing:1px;color:#FF4433}
   table{width:100%;border-collapse:collapse;margin:12px 0}
-  th{background:#f0f0f0;text-align:left;padding:6px;border-bottom:1px solid #999}
+  th{background:#FFECEA;text-align:left;padding:6px;border-bottom:1px solid #FF4433}
   td{padding:6px;border-bottom:1px solid #e5e5e5} .r{text-align:right}
   .totals{margin-left:auto;width:55%} .totals td{border:none;padding:3px 6px}
   .grand td{font-weight:bold;font-size:15px;border-top:2px solid #222}
@@ -78,7 +79,7 @@ const STYLE = `
 function header(p: BusinessProfile, title: string, metaRows: [string, string][]): string {
   return `<div class="head">
     <div class="biz">
-      ${p.logoUri ? `<img class="logo" src="${esc(p.logoUri)}" />` : ''}
+      <img class="logo" src="${esc(p.logoUri ?? LOGO_LONG_URI)}" />
       <h1>${esc(p.name)}</h1>
       ${p.tagline ? `<div>${esc(p.tagline)}</div>` : ''}
       ${contactLines(p).map((l) => `<div>${esc(l)}</div>`).join('')}
@@ -154,4 +155,22 @@ export function reminderMessage(customerName: string, owing: number, p: Business
 
 export function birthdayMessage(customerName: string, p: BusinessProfile): string {
   return `Happy birthday ${customerName.split(' ')[0]}! From all of us at ${p.name}. Pop in or message us for a special treat.`;
+}
+
+/** A branded page for reports: heading, details, then any number of tables. */
+export function reportHtml(
+  p: BusinessProfile,
+  title: string,
+  meta: [string, string][],
+  tables: { heading?: string; rows: (string | number | null)[][]; headed?: boolean }[],
+): string {
+  const cell = (tag: 'td' | 'th', v: string | number | null, i: number) => `<${tag}${i && typeof v === 'string' && /^-?[\d,.]+$|^-?[A-Za-z]{2,4} [\d,.]+$/.test(v) ? ' class="r"' : ''}>${esc(v === null ? '' : String(v))}</${tag}>`;
+  const body = tables
+    .map((t) => {
+      const rows = t.rows.map((r, n) => `<tr>${r.map((v, i) => cell(t.headed && n === 0 ? 'th' : 'td', v, i)).join('')}</tr>`).join('');
+      return `${t.heading ? `<h3>${esc(t.heading)}</h3>` : ''}<table>${rows}</table>`;
+    })
+    .join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body>
+    ${header(p, title, meta)}${body}</body></html>`;
 }

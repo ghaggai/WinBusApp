@@ -8,8 +8,9 @@ import android.service.notification.StatusBarNotification
 
 /**
  * Reads two kinds of notification and drops every other one unread:
- *  - anything from the M-Pesa Business app
+ *  - payment notices from the M-Pesa Business app
  *  - texts from the sender "MPESA" shown by the phone's default SMS app
+ *  - notices from the personal M-PESA apps, parsed as strictly as texts
  * No SMS permission is needed.
  */
 class MpesaNotificationService : NotificationListenerService() {
@@ -28,24 +29,29 @@ class MpesaNotificationService : NotificationListenerService() {
   }
 
   private fun capture(sbn: StatusBarNotification) {
-    val source = when (sbn.packageName) {
-      BUSINESS_APP -> "app"
-      Telephony.Sms.getDefaultSmsPackage(this) -> "sms"
+    val smsApp = sbn.packageName == Telephony.Sms.getDefaultSmsPackage(this)
+    val source = when {
+      sbn.packageName in BUSINESS_APPS -> "app"
+      smsApp || sbn.packageName in PERSONAL_APPS -> "sms"
       else -> return
     }
     val notification = sbn.notification ?: return
     if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
     val extras = notification.extras ?: return
     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-    if (source == "sms") {
+    if (smsApp) {
       // Anyone can name a group chat "MPESA".
       if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) return
       val conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
       if (!(conversation ?: title).equals(SMS_SENDER, ignoreCase = true)) return
     }
     for ((text, time) in messages(extras, sbn.postTime)) {
-      // Money going out never says "received", so it is not even queued.
-      if (text.contains("received", ignoreCase = true) || (source == "app" && title.contains("received", ignoreCase = true))) {
+      // A personal-wallet app also announces private money, which carries none of these words.
+      if (sbn.packageName in PERSONAL_APPS && !BUSINESS_WORDS.containsMatchIn("$title $text")) continue
+      // Texts about money going out never say "received", so they are not even queued.
+      // The Business app's wording is less certain, so anything about a payment is passed on.
+      val wanted = if (source == "app") APP_WORDS.containsMatchIn("$title $text") else text.contains("received", ignoreCase = true)
+      if (wanted) {
         MessageStore.add(this, source, title, text, time)
       }
     }
@@ -68,7 +74,14 @@ class MpesaNotificationService : NotificationListenerService() {
   }
 
   private companion object {
-    const val BUSINESS_APP = "com.safaricom.mpesabusiness"
+    val BUSINESS_APPS = setOf(
+      "com.safaricom.mpesa.orgapp",
+      "com.safaricom.mpesa.business",
+      "com.safaricom.mpesabusiness"
+    )
+    val PERSONAL_APPS = setOf("com.safaricom.mpesa", "com.safaricom.mpesa.lifestyle")
+    val BUSINESS_WORDS = Regex("\\btill\\b|lipa na|business|account balance|utility balance", RegexOption.IGNORE_CASE)
+    val APP_WORDS = Regex("received|paid|payment", RegexOption.IGNORE_CASE)
     const val SMS_SENDER = "MPESA"
   }
 }

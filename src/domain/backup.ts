@@ -75,7 +75,7 @@ export async function restoreBackup(db: Db, data: unknown): Promise<{ rows: numb
 }
 
 export function backupFileName(date: string): string {
-  return `winbus-backup-${date}.json`;
+  return `zke-backup-${date}.json`;
 }
 
 export function summarizeBackup(b: BackupFile): { products: number; customers: number; sales: number; createdAt: string } {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal } from 'react-native';
+import { Image, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useAction, useApp } from '../app/store';
@@ -12,10 +12,14 @@ import { createUser, isLocked, listUsers, LockoutState, registerFailure, setPin,
 import { saveBusinessProfile } from '../domain/settings';
 import { CloudPanel, FileRestoreButton } from './settings';
 
+function BrandLogo() {
+  return <Image source={require('../../assets/logo-zunkuft-long.png')} style={{ width: '80%', height: 110, alignSelf: 'center' }} resizeMode="contain" accessibilityLabel="Zunkuft Enterprises" />;
+}
+
 export function SetupScreen() {
   const { db, setUser, finishSetup, reload } = useApp();
   const { busy, run } = useAction();
-  const [business, setBusiness] = useState('');
+  const [business, setBusiness] = useState('Zunkuft Enterprises');
   const [name, setName] = useState('');
   const [pin, setPinText] = useState('');
   const [restoring, setRestoring] = useState(false);
@@ -26,8 +30,9 @@ export function SetupScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen>
-        <T kind="big">Welcome</T>
-        <T>Set up your shop. You can change all of this later.</T>
+        <BrandLogo />
+        <T kind="big">Welcome to ZKE Manager</T>
+        <T>Set up your business. You can change all of this later.</T>
         <Field label="Business name" value={business} onChangeText={setBusiness} />
         <Field label="Your name" value={name} onChangeText={setName} />
         <Field label="PIN to lock the app (4 to 8 digits)" value={pin} onChangeText={setPinText} keyboardType="number-pad" secureTextEntry maxLength={8} hint="Write it down somewhere safe." />
@@ -52,7 +57,7 @@ export function SetupScreen() {
 const attempts = new Map<string, LockoutState>();
 
 export function LockScreen() {
-  const { db, shop, shops, switchShop, setUser, setLocked, user: current, setCart } = useApp();
+  const { db, shop, setUser, setLocked, user: current, setCart } = useApp();
   const { busy, run } = useAction();
   const [users, setUsers] = useState<User[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -111,8 +116,8 @@ export function LockScreen() {
     <Modal visible animationType="fade" onRequestClose={() => undefined}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <Screen>
-          <T kind="big">Locked</T>
-          {shops.length > 1 ? <Chips options={shops.map((x) => ({ value: x.id, label: x.name }))} value={shop.id} onChange={(id) => run(() => switchShop(id))} /> : null}
+          <BrandLogo />
+          <T kind="big">ZKE Manager is locked</T>
           <Chips options={users.map((u) => ({ value: u.id as number | null, label: u.name }))} value={selected} onChange={(v) => { setSelected(v); setError(''); }} />
           <Field label="PIN" value={pin} onChangeText={(v) => { setPinText(v); setError(''); }} keyboardType="number-pad" secureTextEntry autoFocus maxLength={8} onSubmitEditing={() => unlock(pin)} />
           {error ? <T color={colors.danger}>{error}</T> : null}
