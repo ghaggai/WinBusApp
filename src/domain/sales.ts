@@ -5,6 +5,7 @@ import { getBusinessProfile, getNumberSetting, getSetting, setSetting } from './
 import { getSellable } from './catalog';
 import { recordMovement } from './stock';
 import { discountForCode, loyaltyFor } from './promos';
+import { claimMpesaReceipt, releaseMpesaReceipts } from './mpesaReceipts';
 import { NotFoundError, ValidationError, cleanText, requireNonNegativeInt, requirePositiveInt } from './errors';
 
 /* ------------------------------------------------------------------ */
@@ -121,6 +122,8 @@ export interface Sale {
   dueDate: string | null;
   createdBy: number | null;
   createdAt: string;
+  /** KRA eTIMS invoice number, once one has been issued. */
+  etimsNo: string | null;
 }
 
 export interface SaleDetail extends Sale {
@@ -275,6 +278,7 @@ export async function createSale(db: Db, input: SaleInput): Promise<{ saleId: nu
       });
     }
     for (const p of payments) {
+      if (p.method === 'mpesa') p.reference = await claimMpesaReceipt(db, p.reference, saleId);
       await db.run(
         `INSERT INTO payments (sale_id, customer_id, kind, method, amount, reference, created_by, created_at)
          VALUES (?, ?, 'sale_payment', ?, ?, ?, ?, ?)`,
@@ -317,6 +321,7 @@ function mapSale(r: any): Sale {
     dueDate: r.due_date,
     createdBy: r.created_by,
     createdAt: r.created_at,
+    etimsNo: r.etims_no ?? null,
   };
 }
 
@@ -458,6 +463,8 @@ export async function receiveCustomerPayment(
       input.saleId ? [input.customerId, input.saleId] : [input.customerId],
     );
     const owed = open.reduce((s, o) => s + o.owing, 0);
+    const reference =
+      method === 'mpesa' ? await claimMpesaReceipt(db, cleanText(input.reference), open[0]?.id ?? null) : cleanText(input.reference);
     if (owed === 0) throw new ValidationError('This customer does not owe anything');
     if (amount > owed) throw new ValidationError(`The customer only owes ${formatAmount(owed)}. Enter that amount or less.`);
 
@@ -470,7 +477,7 @@ export async function receiveCustomerPayment(
       await db.run(
         `INSERT INTO payments (sale_id, customer_id, kind, method, amount, reference, note, created_by, created_at)
          VALUES (?, ?, 'debt_payment', ?, ?, ?, ?, ?, ?)`,
-        [s.id, input.customerId, method, part, cleanText(input.reference), cleanText(input.note), input.createdBy ?? null, now],
+        [s.id, input.customerId, method, part, reference, cleanText(input.note), input.createdBy ?? null, now],
       );
       await db.run('UPDATE sales SET amount_paid = amount_paid + ? WHERE id = ?', [part, s.id]);
       applied.push({ saleId: s.id, receiptNo: s.receipt_no, amount: part });
@@ -631,6 +638,7 @@ export async function voidSale(db: Db, input: { saleId: number; reason: string; 
       "UPDATE sales SET status = 'voided', void_reason = ?, voided_at = ?, amount_paid = 0 WHERE id = ?",
       [reason, now, input.saleId],
     );
+    await releaseMpesaReceipts(db, input.saleId);
   });
 }
 

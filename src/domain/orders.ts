@@ -2,6 +2,7 @@ import { Db } from '../db/types';
 import { nowStamp } from '../utils/time';
 import { formatAmount } from '../utils/money';
 import { createProduct, ensureCategory, setProductActive, getProduct } from './catalog';
+import { claimMpesaReceipt } from './mpesaReceipts';
 import { createSale, PaymentInput, PaymentMethod, PAYMENT_METHODS } from './sales';
 import { getNumberSetting, setSetting } from './settings';
 import { NotFoundError, ValidationError, cleanText, requireNonNegativeInt, requirePositiveInt } from './errors';
@@ -127,10 +128,11 @@ export async function addDeposit(db: Db, orderId: number, pay: PaymentInput, cre
   await db.transaction(async () => {
     const o = await openOrder(db, orderId);
     if (amount > o.balance) throw new ValidationError(`Only ${formatAmount(o.balance)} is left to pay on this order`);
+    const reference = pay.method === 'mpesa' ? await claimMpesaReceipt(db, cleanText(pay.reference), null) : cleanText(pay.reference);
     await db.run(
       `INSERT INTO payments (order_id, customer_id, kind, method, amount, reference, note, created_by, created_at)
        VALUES (?, ?, 'deposit', ?, ?, ?, ?, ?, ?)`,
-      [orderId, o.customerId, pay.method, amount, cleanText(pay.reference), `Deposit for ${o.orderNo}`, createdBy ?? null, nowStamp()],
+      [orderId, o.customerId, pay.method, amount, reference, `Deposit for ${o.orderNo}`, createdBy ?? null, nowStamp()],
     );
   });
 }
@@ -196,6 +198,12 @@ export async function completeOrder(
       createdBy: input.createdBy,
       notes: `Order ${o.orderNo}`,
     });
+    await db.run(
+      `UPDATE unclaimed_mpesa_receipts SET sale_id = ?
+        WHERE sale_id IS NULL AND status = 'claimed'
+          AND transaction_code IN (SELECT reference FROM payments WHERE order_id = ? AND method = 'mpesa' AND amount > 0)`,
+      [sale.saleId, id],
+    );
     if (customProductId) await setProductActive(db, customProductId, false);
     await db.run("UPDATE orders SET status = 'completed', sale_id = ?, updated_at = ? WHERE id = ?", [sale.saleId, nowStamp(), id]);
     return { saleId: sale.saleId, receiptNo: sale.receiptNo };

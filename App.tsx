@@ -25,6 +25,8 @@ import {
   BackupScreen, BusinessScreen, CatalogueScreen, DiscountsScreen, PreferencesScreen, SecurityScreen, ShopsScreen, UsersScreen,
 } from './src/screens/settings';
 import { ScannerScreen } from './src/screens/scanner';
+import { MpesaScreen } from './src/screens/mpesa';
+import { useMpesaSync } from './src/app/mpesa';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
@@ -79,6 +81,7 @@ const SCREENS: [string, React.ComponentType<any>, string, Permission?][] = [
   ['Security', SecurityScreen, 'Lock and fingerprint'],
   ['Backup', BackupScreen, 'Backup and restore', 'backup'],
   ['Shops', ShopsScreen, 'Shops', 'manage_users'],
+  ['Mpesa', MpesaScreen, 'M-Pesa capture', 'sell'],
 ];
 
 const LOCK_AFTER_MS = 60_000;
@@ -89,6 +92,7 @@ function Root() {
   const leftAt = useRef(0);
   const dirty = useRef(true);
   const lastTry = useRef(0);
+  useMpesaSync(db);
 
   useEffect(() => {
     dirty.current = true;

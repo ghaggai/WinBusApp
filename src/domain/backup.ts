@@ -10,6 +10,7 @@ export const BACKUP_TABLES = [
   'settings', 'categories', 'products', 'variants', 'customers', 'suppliers', 'users',
   'expense_categories', 'sales', 'sale_items', 'sale_returns', 'sale_return_items', 'payments',
   'purchases', 'purchase_items', 'supplier_payments', 'expenses', 'cash_sessions', 'stock_movements', 'orders', 'discount_codes',
+  'unclaimed_mpesa_receipts',
 ] as const;
 
 export interface BackupFile {

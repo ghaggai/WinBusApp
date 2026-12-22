@@ -6,6 +6,8 @@ Shop management app for a small retail business in Kenya. Built with Expo (React
 
 - **Products**: photos, categories, colour/size variants, cost and selling price, low-stock alerts, barcode/SKU scanning, stock adjustments and counts
 - **Sales**: quick sale, discounts, split payments, cash/M-Pesa/card/bank/credit, returns, refunds and cancellations
+- **M-Pesa Till capture** (Android): payments are detected and filled into the sale. See below.
+- **KRA eTIMS**: copy sale details, record the invoice number, see what is still not invoiced
 - **Receipts**: WhatsApp, SMS, PDF, system print, Bluetooth thermal printer
 - **Customers**: history, credit balances, reminders, statements, notes, birthdays, credit limits
 - **Money**: expenses, daily cash-up, profit and loss
@@ -32,6 +34,21 @@ For development: `npx expo start`. Checks: `npm test` and `npm run typecheck`.
 
 Enter the business name and a PIN. Then add the logo, phone, address and M-Pesa Till under **More > Business name, logo and contacts**. These appear on receipts, invoices and statements. Colours are in `src/app/theme.ts`; the app icon is in `assets/`.
 
+## M-Pesa Till capture
+
+Works in the installed APK, not in Expo Go. No SMS permission is used.
+
+1. Install the app, then open **More > M-Pesa capture > Open Notification access** and switch WinBus on.
+2. If Android says "Restricted setting" (usual for APKs on Android 13+): on the same screen tap **Open App info**, the three dots, **Allow restricted settings**, then repeat step 1.
+3. Keep notifications on for your SMS app (sender MPESA) and the M-Pesa Business app, with message text visible.
+4. If payments are missed after the phone has been idle, set WinBus's battery use to **Unrestricted**.
+
+The listener is in `modules/mpesa-listener`; its service and permission are declared in that module's `AndroidManifest.xml` and merged into the app at build time. The parser is `src/utils/mpesaParser.ts`.
+
+With more than one shop, payments are filed in whichever shop is open when they are picked up, so switch to the right shop before selling.
+
+A detected payment is not proof on its own: for large sales, check your M-Pesa statement.
+
 ## Backup
 
 **Backup file** (works now): More > Backup and restore > Save backup file. Send it somewhere off the phone, such as email or Google Drive. It includes photos.
@@ -56,8 +73,8 @@ Install the free **RawBT** app, pair the printer in it, then tap **Bluetooth** o
 
 ## Not included yet
 
-- M-Pesa STK push (Daraja). M-Pesa codes are recorded by typing or pasting the SMS.
-- KRA eTIMS submission.
+- M-Pesa STK push (Daraja). Prompt customers from the M-Pesa Business app or give them your Till number.
+- Direct eTIMS transmission to KRA (needs KRA testing and certification). Invoices are issued in an official eTIMS tool.
 - Live sync between devices.
 - A hosted online store. You can add a link to one on receipts and the catalogue.
 
@@ -67,4 +84,4 @@ The screens and records were exercised in a browser build. Camera scanning, phot
 
 ## Layout
 
-`src/domain` business rules (tested) · `src/db` schema and migrations · `src/screens` UI · `src/app` state and device features
+`modules` Android M-Pesa listener · `src/domain` business rules (tested) · `src/db` schema and migrations · `src/screens` UI · `src/app` state and device features

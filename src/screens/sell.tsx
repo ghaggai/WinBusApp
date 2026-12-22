@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useAction, useApp, useQuery } from '../app/store';
@@ -16,9 +16,14 @@ import {
   recordReturn, SaleDetail, voidSale,
 } from '../domain/sales';
 import { discountForCode, loyaltyFor } from '../domain/promos';
+import { listCustomers } from '../domain/contacts';
 import { invoiceHtml, receiptMessage, receiptText } from '../domain/documents';
 import { getNumberSetting } from '../domain/settings';
 import { prettyDate, prettyDateTime } from '../utils/time';
+import { MpesaReceipts } from '../components/mpesa';
+import { EtimsCard } from '../components/etims';
+import { syncMpesa } from '../app/mpesa';
+import { isFresh, listUnclaimed, MpesaReceipt, receiptsForSale } from '../domain/mpesaReceipts';
 import { scan } from './scanner';
 import { CustomerPicker, emptyPay, PaymentFields, PayState, Stepper, toPayment } from '../components/common';
 
@@ -29,6 +34,10 @@ export function SellScreen() {
   const [category, setCategory] = useState<number | null>(null);
   const categories = useQuery((d) => listCategories(d), []);
   const items = useQuery((d) => searchSellable(d, { search: q, categoryId: category ?? undefined, limit: 100 }), [q, category]);
+  const receipts = useQuery((d) => listUnclaimed(d), []);
+  const latest = receipts?.find((r) => isFresh(r));
+  const { user } = useApp();
+  const { busy, run } = useAction();
 
   const add = (i: SellableItem) =>
     setCart((c) => {
@@ -39,6 +48,18 @@ export function SellScreen() {
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const total = cart.reduce((n, l) => n + l.qty * l.unitPrice, 0);
+
+  /** Exact cash, no customer, no discount: the most common hand-entered sale. */
+  const cashSale = () =>
+    confirm('Cash sale', `Received ${fmt(total, profile.currency)} in cash?`, 'Save sale', () => run(async () => {
+      const r = await exclusive(() => createSale(db, {
+        items: cart.map((l) => ({ variantId: l.variantId, qty: l.qty, unitPrice: l.unitPrice })),
+        payments: total > 0 ? [{ method: 'cash', amount: total }] : [],
+        createdBy: user?.id,
+      }));
+      setCart([]);
+      nav.navigate('SaleDetail', { id: r.saleId, fresh: true, change: 0 });
+    }));
 
   return (
     <View style={s.fill}>
@@ -85,9 +106,15 @@ export function SellScreen() {
           );
         }}
       />
-      {count > 0 ? (
+      {count > 0 || latest ? (
         <View style={s.footer}>
-          <Button title={`Charge ${fmt(total, profile.currency)}  (${count})`} icon="cart-outline" onPress={() => nav.navigate('Checkout')} />
+          {latest ? <T kind="heading" color={colors.primary}>M-Pesa {fmt(latest.amount, profile.currency)} received{latest.customer ? ` from ${latest.customer}` : ''}</T> : null}
+          {count > 0 ? (
+            <Row>
+              {!latest ? <Button kind="secondary" title="Cash" icon="cash-outline" busy={busy} onPress={cashSale} /> : null}
+              <Button style={s.fill} title={`Charge ${fmt(total, profile.currency)}  (${count})`} icon="cart-outline" onPress={() => nav.navigate('Checkout')} />
+            </Row>
+          ) : <T kind="muted">Add the items sold, then tap Charge.</T>}
         </View>
       ) : null}
     </View>
@@ -108,6 +135,59 @@ export function CheckoutScreen() {
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
   const loyalty = useQuery(async (d) => (customerId ? loyaltyFor(d, customerId) : null), [customerId]);
+  const receipts = useQuery((d) => listUnclaimed(d), []);
+  const customers = useQuery((d) => listCustomers(d), []);
+  const [receipt, setReceipt] = useState<MpesaReceipt | null>(null);
+  // Set once the person chooses how this sale was paid, so a new alert never overwrites it.
+  const touched = useRef(false);
+  // The customer picked from a payment's phone number, so it can be taken back with the payment.
+  const autoCustomer = useRef<number | null>(null);
+
+  useEffect(() => {
+    syncMpesa(db).catch(() => undefined);
+  }, [db]);
+
+  const fill = (r: MpesaReceipt | null) => {
+    setReceipt(r);
+    const previous = autoCustomer.current;
+    autoCustomer.current = null;
+    if (previous !== null) setCustomerId((id) => (id === previous ? null : id));
+    if (!r) {
+      if (receipt) setPay(emptyPay());
+      return;
+    }
+    setLater(false);
+    setPay({ method: 'mpesa', amount: moneyText(r.amount), reference: r.transactionCode });
+    const digits = /(?:254|0)([17]\d{8})\b/.exec(r.customer)?.[1];
+    const match = digits ? customers?.find((x) => x.phone?.replace(/\D/g, '').endsWith(digits)) : undefined;
+    if (match && (customerId === null || customerId === previous)) {
+      autoCustomer.current = match.id;
+      setCustomerId(match.id);
+    }
+  };
+
+  const newest = receipts?.find((r) => isFresh(r));
+  useEffect(() => {
+    // Only an empty form is filled. A payment that arrives later is offered, never swapped in.
+    if (!touched.current && !receipt && newest && customers) fill(newest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest?.transactionCode, !!customers]);
+
+  const choose = (r: MpesaReceipt | null) => {
+    touched.current = true;
+    fill(r);
+  };
+  const editPay = (p: PayState) => {
+    touched.current = true;
+    if (receipt && p.method !== 'mpesa') {
+      // Switching to cash or bank: drop the M-Pesa amount and code.
+      fill(null);
+      setPay({ method: p.method, amount: '', reference: '' });
+      return;
+    }
+    if (receipt && p.reference !== receipt.transactionCode) setReceipt(null);
+    setPay(p);
+  };
 
   const subtotal = cart.reduce((n, l) => n + l.qty * l.unitPrice, 0);
   const safe = (t: string) => {
@@ -142,6 +222,9 @@ export function CheckoutScreen() {
       if (!later) {
         const first = toPayment(pay, due);
         if (first) payments.push({ ...first, amount: first.method === 'cash' ? Math.min(first.amount, due) : first.amount });
+      }
+      if (receipt && !later && safe(pay.amount) > due) {
+        throw new Error(`The customer paid ${fmt(safe(pay.amount), profile.currency)} but this sale is ${fmt(due, profile.currency)}. Add the missing item or change the price.`);
       }
       if (pay2) {
         const p = toPayment(pay2);
@@ -203,10 +286,17 @@ export function CheckoutScreen() {
         <Line label="Total" value={fmt(total, profile.currency)} bold />
       </Card>
 
-      <Chips options={[{ value: 'now', label: 'Pay now' }, { value: 'later', label: 'Pay later (credit)' }]} value={later ? 'later' : 'now'} onChange={(v) => { setLater(v === 'later'); if (v === 'later') setPay2(null); }} />
+      <Chips options={[{ value: 'now', label: 'Pay now' }, { value: 'later', label: 'Pay later (credit)' }]} value={later ? 'later' : 'now'} onChange={(v) => { touched.current = true; if (v === 'later') { fill(null); setPay2(null); } setLater(v === 'later'); }} />
       {!later ? (
         <>
-          <PaymentFields value={pay} onChange={setPay} label="Amount received (blank = full amount)" placeholder={moneyText(due)} />
+          <MpesaReceipts receipts={receipts ?? []} selected={receipt} onSelect={choose} />
+          <PaymentFields value={pay} onChange={editPay} label="Amount received (blank = full amount)" placeholder={moneyText(due)} />
+          {receipt && received !== due ? (
+            <T color={colors.warn}>{received > due ? `That is ${fmt(received - due, profile.currency)} more than the sale.` : `${fmt(due - received, profile.currency)} short. Add a second payment or sell on credit.`}</T>
+          ) : null}
+          {pay.method === 'cash' && due > 0 ? (
+            <Chips options={[...new Set([due, ...[10000, 20000, 50000, 100000, 200000].filter((n) => n > due)])].slice(0, 4).map((n) => ({ value: moneyText(n), label: n === due ? 'Exact' : fmt(n, profile.currency) }))} value={pay.amount} onChange={(amount) => editPay({ ...pay, amount })} />
+          ) : null}
           {change > 0 ? <T kind="title">Change: {fmt(change, profile.currency)}</T> : null}
           {pay2 ? (
             <Card>
@@ -214,7 +304,7 @@ export function CheckoutScreen() {
               <PaymentFields value={pay2} onChange={setPay2} />
             </Card>
           ) : (
-            <Button kind="secondary" title="Split payment" icon="git-branch-outline" onPress={() => setPay2({ ...emptyPay(), method: 'mpesa' })} />
+            <Button kind="secondary" title="Split payment" icon="git-branch-outline" onPress={() => { touched.current = true; setPay2({ ...emptyPay(), method: 'mpesa' }); }} />
           )}
         </>
       ) : null}
@@ -255,6 +345,7 @@ export function SaleDetailScreen() {
   const { db, profile, can, user } = useApp();
   const { busy, run } = useAction();
   const sale = useQuery((d) => getSale(d, id), [id]);
+  const paidBy = useQuery((d) => receiptsForSale(d, id), [id]);
   const [sheet, setSheet] = useState<'return' | 'pay' | 'void' | null>(null);
   if (!sale) return <Screen><Empty text="Loading…" /></Screen>;
 
@@ -289,10 +380,13 @@ export function SaleDetailScreen() {
         {sale.payments.map((p) => (
           <Line key={p.id} label={`${p.amount < 0 ? 'Refunded' : p.kind === 'deposit' ? 'Deposit' : 'Paid'} · ${paymentLabel(p.method)}${p.reference ? ` ${p.reference}` : ''}`} value={fmt(Math.abs(p.amount), profile.currency)} />
         ))}
+        {paidBy?.filter((r) => r.customer).map((r) => <T key={r.id} kind="muted">{r.transactionCode} paid by {r.customer}</T>)}
         {sale.dueDate && sale.balance > 0 ? <T kind="muted">Due {prettyDate(sale.dueDate)}</T> : null}
         {sale.notes ? <T kind="muted">{sale.notes}</T> : null}
         {sale.voidReason ? <T kind="muted">Cancelled: {sale.voidReason}</T> : null}
       </Card>
+
+      {profile.taxPin && sale.status === 'completed' ? <EtimsCard sale={sale} /> : null}
 
       <Button title="Send receipt on WhatsApp" icon="logo-whatsapp" onPress={() => sendWhatsApp(sale.customerPhone, receiptMessage(sale, profile))} />
       <Row>

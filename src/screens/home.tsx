@@ -96,6 +96,7 @@ export function MoreScreen() {
   const items: [string, string, IconName, Permission?][] = [
     ['SalesHistory', 'Sales and receipts', 'receipt-outline'],
     ['Orders', 'Orders and deposits', 'gift-outline'],
+    ['Mpesa', 'M-Pesa capture', 'phone-portrait-outline', 'sell'],
     ['Expenses', 'Expenses', 'wallet-outline', 'record_expenses'],
     ['CashUp', 'Daily cash-up', 'calculator-outline', 'close_cash'],
     ['Suppliers', 'Suppliers and purchases', 'cube-outline', 'manage_purchases'],

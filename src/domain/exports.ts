@@ -22,10 +22,10 @@ export async function salesCsv(db: Db, r: DateRange): Promise<string> {
     [r.from, r.to],
   );
   return csv([
-    ['Receipt', 'Date', 'Customer', 'Status', 'Total', 'VAT', 'Excl VAT', 'Returned', 'Paid'],
+    ['Receipt', 'Date', 'Customer', 'Status', 'Total', 'VAT', 'Excl VAT', 'Returned', 'Paid', 'eTIMS invoice'],
     ...rows.map((s) => [
       s.receipt_no, s.created_at.slice(0, 10), s.customer, s.status,
-      money(s.total), money(s.tax), money(s.total - s.tax), money(s.returned_total), money(s.amount_paid),
+      money(s.total), money(s.tax), money(s.total - s.tax), money(s.returned_total), money(s.amount_paid), s.etims_no,
     ]),
   ]);
 }

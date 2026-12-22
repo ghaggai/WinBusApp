@@ -9,9 +9,10 @@ import { dailySales, productPerformance, profitAndLoss, ProfitAndLoss, rangeFor,
 import { stockValuation } from '../domain/stock';
 import { paymentLabel } from '../domain/sales';
 import { expensesCsv, salesCsv, vatSummary } from '../domain/exports';
+import { awaitingEtims } from '../domain/etims';
 import { esc, reminderMessage } from '../domain/documents';
 import { BusinessProfile } from '../domain/settings';
-import { prettyDate } from '../utils/time';
+import { prettyDate, prettyDateTime } from '../utils/time';
 import { RANGES } from './money';
 
 function pnlHtml(p: ProfitAndLoss, biz: BusinessProfile): string {
@@ -51,6 +52,7 @@ export function ReportsScreen() {
       stock: await stockValuation(d),
       owed: await receivables(d),
       vat: await vatSummary(d, r),
+      etims: await awaitingEtims(d, r),
     };
   }, [range]);
 
@@ -144,6 +146,14 @@ export function ReportsScreen() {
             <Line label="VAT included in sales" value={fmt(data.vat.vat, c)} bold />
             <T kind="muted">VAT is only calculated on sales made while VAT is switched on in Settings. These files are for your accountant; they are not an eTIMS submission to KRA.</T>
           </Card>
+          {profile.taxPin ? (
+            <Card>
+              <Line label="Sales without an eTIMS number" value={String(data.etims.length)} bold />
+              {data.etims.slice(0, 50).map((x) => (
+                <ListItem key={x.id} title={x.receiptNo} subtitle={prettyDateTime(x.createdAt)} right={fmt(x.total, c)} onPress={() => nav.navigate('SaleDetail', { id: x.id })} />
+              ))}
+            </Card>
+          ) : <T kind="muted">Add your KRA PIN under Business profile to track eTIMS invoices.</T>}
           <Button kind="secondary" title="Export sales (CSV)" icon="download-outline" onPress={() => run(async () => shareTextFile(`sales-${data.r.from}-to-${data.r.to}.csv`, await exclusive(() => salesCsv(db, data.r)), 'text/csv'))} />
           <Button kind="secondary" title="Export expenses (CSV)" icon="download-outline" onPress={() => run(async () => shareTextFile(`expenses-${data.r.from}-to-${data.r.to}.csv`, await exclusive(() => expensesCsv(db, data.r)), 'text/csv'))} />
         </>

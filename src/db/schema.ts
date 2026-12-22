@@ -350,4 +350,34 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE sales ADD COLUMN points_redeemed INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 8,
+    name: 'M-Pesa till receipts and eTIMS invoice numbers',
+    sql: `
+      CREATE TABLE unclaimed_mpesa_receipts (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        transaction_code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        amount           INTEGER NOT NULL,
+        customer         TEXT NOT NULL DEFAULT '',
+        occurred_at      TEXT NOT NULL,   -- time in the message
+        received_at      TEXT NOT NULL,   -- when this phone got it
+        source           TEXT NOT NULL,   -- sms | app | paste
+        raw_message      TEXT NOT NULL,
+        status           TEXT NOT NULL DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'claimed', 'dismissed')),
+        sale_id          INTEGER,
+        claimed_at       TEXT
+      );
+      CREATE INDEX idx_mpesa_receipts_status ON unclaimed_mpesa_receipts(status, received_at);
+
+      -- Payment-looking messages the parser did not understand, kept so formats can be fixed.
+      CREATE TABLE mpesa_unrecognized (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        source      TEXT NOT NULL,
+        raw_message TEXT NOT NULL UNIQUE,
+        received_at TEXT NOT NULL
+      );
+
+      ALTER TABLE sales ADD COLUMN etims_no TEXT;
+    `,
+  },
 ];

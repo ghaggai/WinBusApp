@@ -48,6 +48,7 @@ export function receiptText(sale: SaleDetail, p: BusinessProfile, width = 32): s
     if (sale.dueDate) out.push(`Due: ${prettyDate(sale.dueDate)}`);
     if (p.paymentInstructions) out.push(p.paymentInstructions);
   }
+  if (sale.etimsNo) out.push(line, `eTIMS: ${sale.etimsNo}`);
   if (p.receiptFooter) out.push(line, p.receiptFooter);
   if (p.storeLink) out.push(p.storeLink);
   return out.join('\n');
@@ -93,6 +94,7 @@ export function invoiceHtml(sale: SaleDetail, p: BusinessProfile, kind: 'invoice
   const title = kind === 'invoice' ? 'INVOICE' : 'RECEIPT';
   const meta: [string, string][] = [['No', sale.receiptNo], ['Date', prettyDate(sale.createdAt.slice(0, 10))]];
   if (sale.dueDate && sale.balance > 0) meta.push(['Due', prettyDate(sale.dueDate)]);
+  if (sale.etimsNo) meta.push(['eTIMS', sale.etimsNo]);
   const bill = sale.customerName
     ? `<p><b>Billed to:</b> ${esc(sale.customerName)}${sale.customerPhone ? ' (' + esc(sale.customerPhone) + ')' : ''}</p>`
     : '';
